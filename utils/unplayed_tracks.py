@@ -6,7 +6,6 @@ from pathlib import Path
 # Add project root directory to sys.path so smart_playlists can be imported
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
@@ -48,7 +47,7 @@ def generate_unplayed_playlist(
             dur = spotify_library.get(t.get("uri", ""), {}).get("duration_ms", 0)
         try:
             return int(dur)
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             return 0
 
     # Filter tracks with 0 plays in bulk cache and duration > min_duration_ms
@@ -60,25 +59,21 @@ def generate_unplayed_playlist(
         f"\nFound {len(unplayed_tracks)} tracks with 0 playcount in cache (> {min_duration_ms / 1000:.0f}s). Verifying with API..."
     )
 
-    verified_unplayed: list[dict[str, Any]] = []
-    lock = threading.Lock()
-
-    def verify_track(track_info: dict[str, Any]) -> None:
+    def verify_track(track_info: dict[str, Any]) -> dict[str, Any] | None:
         pc = get_lastfm_track_playcount(track_info["artist"], track_info["name"])
         if pc == 0:
-            with lock:
-                verified_unplayed.append(track_info)
-        else:
-            logger.info(
-                f"  -> False positive: {track_info['artist']} - {track_info['name']} has {pc} plays"
-            )
+            return track_info
+        logger.info(
+            f"  -> False positive: {track_info['artist']} - {track_info['name']} has {pc} plays"
+        )
+        return None
 
     with ThreadPoolExecutor(max_workers=10) as executor:
         futures = [executor.submit(verify_track, t) for t in unplayed_tracks]
-        for completed, f in enumerate(as_completed(futures), 1):
+        for completed, _ in enumerate(as_completed(futures), 1):
             if completed % 10 == 0 or completed == len(unplayed_tracks):
                 logger.info(f"Verified {completed}/{len(unplayed_tracks)} tracks...")
-            f.result()
+        verified_unplayed = [res for f in futures if (res := f.result()) is not None]
 
     logger.info(f"\nFinal count: {len(verified_unplayed)} tracks with verified 0 playcount.")
 

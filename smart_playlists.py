@@ -1,3 +1,4 @@
+import contextlib
 import logging
 import random
 import threading
@@ -31,7 +32,7 @@ TRACK_ALIASES = load_track_aliases()
 try:
     sp = get_spotify_client()
 except Exception:
-    sp = None  # type: ignore[assignment]
+    sp = None
 
 ERR_SPOTIFY_NOT_INITIALIZED = "Spotify client is not initialized."
 
@@ -318,13 +319,11 @@ def get_lastfm_track_playcount(artist, track, alias_map=None, track_alias_map=No
     total_playcount = 0
     for a in aliases:
         for t in track_aliases:
-            try:
+            with contextlib.suppress(Exception):
                 lastfm_track = network.get_track(a, t)
                 playcount = lastfm_track.get_userplaycount()
                 if playcount:
                     total_playcount += playcount
-            except Exception:
-                pass
     return total_playcount
 
 

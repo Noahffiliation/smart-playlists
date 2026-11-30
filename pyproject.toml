@@ -2,7 +2,7 @@
 name = "smart-playlists"
 version = "0.1.0"
 description = "Generate and sync smart Spotify playlists based on listening history and releases"
-requires-python = ">=3.12"
+requires-python = ">=3.15"
 dependencies = [
     "httpcore2>=2.12.0",
     "pylast>=7.0.0",
@@ -17,11 +17,13 @@ dev = [
     "pytest>=8.0.0",
     "pytest-cov>=5.0.0",
     "ruff>=0.6.0",
+    "types-requests>=2.31.0",
 ]
 
 [tool.ruff]
 line-length = 100
-target-version = "py312"
+target-version = "py315"
+exclude = ["build", "artifacts", ".venv"]
 
 [tool.ruff.lint]
 select = [
@@ -33,25 +35,56 @@ select = [
     "UP",    # pyupgrade
     "SIM",   # flake8-simplify
     "RUF",   # Ruff-specific rules
+    "S",     # flake8-bandit security checks
+    "C90",   # McCabe complexity
+    "PT",    # flake8-pytest-style
 ]
 ignore = [
     "E501",   # Line too long (handled by formatter)
-    "BLE001", # Blind exception catching (needed for Spotify / Last.fm API rate limit fallbacks)
     "RUF001", # Ambiguous characters (music track titles often contain Unicode symbols)
 ]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 12
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["S101", "S105", "S106", "S107", "PT011"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["smart_playlists", "new_releases", "utils"]
 
 [tool.mypy]
-python_version = "3.12"
+python_version = "3.15"
 ignore_missing_imports = true
 warn_unused_configs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+no_implicit_optional = true
 disallow_untyped_defs = false
 check_untyped_defs = true
+exclude = ["^build/", "^artifacts/", "^\\.venv/", "^tests/"]
 
 [tool.pyright]
-pythonVersion = "3.12"
+pythonVersion = "3.15"
+typeCheckingMode = "standard"
 venvPath = "."
 venv = ".venv"
 extraPaths = ["."]
+exclude = ["build", "artifacts", ".venv"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "--strict-markers --tb=short"
+
+[tool.coverage.run]
+branch = true
+omit = ["tests/*", "build/*", "artifacts/*", ".venv/*"]
+
+[tool.coverage.report]
+show_missing = true
+fail_under = 80
+exclude_lines = [
+    "pragma: no cover",
+    "if __name__ == .__main__.:",
+]
