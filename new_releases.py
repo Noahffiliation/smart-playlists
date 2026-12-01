@@ -4,6 +4,7 @@ import logging
 from datetime import datetime, timedelta
 from os import getenv
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import spotipy
 from dotenv import load_dotenv
@@ -14,6 +15,8 @@ load_dotenv()
 
 # Comma-separated playlist IDs to check (in addition to liked songs)
 SOURCE_PLAYLIST_IDS = getenv("SOURCE_PLAYLIST_IDS", "")
+# Spotify releases in the US drop at midnight Eastern Time
+RELEASE_TIMEZONE = ZoneInfo("America/New_York")
 
 
 def get_followed_artists(sp: spotipy.Spotify, logger: logging.Logger) -> list[dict[str, Any]]:
@@ -238,7 +241,7 @@ def main(
     sp_client: spotipy.Spotify | None = None,
     custom_logger: logging.Logger | None = None,
     source_playlist_ids: str | None = None,
-    lookback_days_override: int | None = None,
+    lookback_hours_override: int | None = None,
 ) -> None:
     """Main execution function for tracking Spotify new releases."""
     logger = custom_logger or setup_logger("spotify_releases", "spotify_releases")
@@ -250,16 +253,18 @@ def main(
         logger.info("Initializing Spotify client...")
         sp = sp_client or get_spotify_client()
 
-        now = datetime.now()
-        lookback_days = (
-            lookback_days_override
-            if lookback_days_override is not None
-            else int(getenv("LOOKBACK_DAYS", "2"))
+        now = datetime.now(RELEASE_TIMEZONE)
+        lookback_hours = (
+            lookback_hours_override
+            if lookback_hours_override is not None
+            else int(getenv("LOOKBACK_HOURS") or "24")
         )
-        yesterday = now - timedelta(days=lookback_days)
-        since_date = yesterday.replace(hour=0, minute=0, second=0, microsecond=0)
+        if lookback_hours < 0:
+            raise ValueError("lookback_hours must be non-negative")
+        cutoff = now - timedelta(hours=lookback_hours)
+        since_date = cutoff.replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=None)
         logger.info(
-            f"Looking for releases since: {since_date.strftime('%Y-%m-%d %H:%M:%S')} ({lookback_days} days lookback)"
+            f"Looking for releases since: {since_date.strftime('%Y-%m-%d %H:%M:%S')} ({lookback_hours} hours lookback, ET)"
         )
 
         # Get followed artists
