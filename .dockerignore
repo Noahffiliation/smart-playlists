@@ -14,3 +14,9 @@ tests
 logs/
 .cache*
 .spotify_caches
+build
+artifacts
+.scannerwork
+.mypy_cache
+.ruff_cache
+workflow.sh
