@@ -1,29 +1,40 @@
-FROM python:3.15.3-slim-bookworm
+FROM cgr.dev/chainguard/wolfi-base@sha256:349d1adbd25aa286f696c7b98fecf82e61949dffb6bc10f408958125ef678464 AS builder
 
-COPY --from=ghcr.io/astral-sh/uv:0.12.10 /uv /uvx /bin/
-
-RUN apt-get update && \
-    apt-get upgrade -y && \
-    rm -rf /var/lib/apt/lists/* && \
-    groupadd -r appuser && \
-    useradd -r -g appuser -u 1000 appuser
+RUN apk add --no-cache python-3.15-base uv && \
+    mkdir -p /rootfs/tmp /rootfs/home/appuser /rootfs/app/logs && \
+    apk add --no-cache --initdb --no-scripts \
+      --root=/rootfs \
+      --keys-dir=/etc/apk/keys \
+      --repositories-file=/etc/apk/repositories \
+      wolfi-baselayout \
+      ca-certificates-bundle \
+      python-3.15-base && \
+    printf 'root:x:0:0:root:/root:/sbin/nologin\nappuser:x:1000:1000:appuser:/home/appuser:/sbin/nologin\n' > /rootfs/etc/passwd && \
+    printf 'root:x:0:\nappuser:x:1000:\n' > /rootfs/etc/group && \
+    chown -R 1000:1000 /rootfs/home/appuser /rootfs/app/logs && \
+    chmod 1777 /rootfs/tmp && \
+    rm -rf /rootfs/etc/shadow /rootfs/etc/apk /rootfs/var/cache/apk
 
 WORKDIR /app
-
 COPY pyproject.toml uv.lock ./
-RUN uv sync --locked --no-build --no-dev --no-install-project && \
-    rm -f /bin/uv /bin/uvx && \
-    pip uninstall -y pip setuptools wheel
+ENV UV_PYTHON=/usr/bin/python3.15 \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_LINK_MODE=copy
+RUN uv sync --locked --no-build --no-dev --no-install-project
 
+FROM scratch
+
+COPY --from=builder /rootfs /
+COPY --from=builder /app/.venv /app/.venv
+
+WORKDIR /app
 COPY smart_playlists.py new_releases.py artist_aliases.json track_aliases.json ./
 COPY utils ./utils
 
-RUN mkdir -p /app/logs && chown -R appuser:appuser /app/logs
-
-ENV PATH="/app/.venv/bin:$PATH"
+ENV HOME=/home/appuser \
+    PATH="/app/.venv/bin:/usr/bin" \
+    PYTHONUNBUFFERED=1
 
 USER appuser
-
-ENV PYTHONUNBUFFERED=1
 
 CMD ["python", "smart_playlists.py"]
