@@ -96,7 +96,8 @@ def retry_on_rate_limit(max_retries: int = 3, initial_delay: float = 1.0):
                                 f"Last.fm rate limit exceeded after {max_retries} retries."
                             )
                             raise
-                        wait_time = initial_delay * (2 ** (retries - 1))
+                        exponent = retries - 1
+                        wait_time = initial_delay * 2**exponent
                         logger.warning(f"Last.fm rate limit exceeded. Retrying in {wait_time}s...")
                         time.sleep(wait_time)
                     else:
